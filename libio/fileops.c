@@ -1290,15 +1290,14 @@ _IO_new_file_xsputn (FILE *f, const void *data, size_t n)
       count = f->_IO_buf_end - f->_IO_write_ptr;
       if (count >= n)
 	{
-	  const char *p;
-	  for (p = s + n; p > s; )
+	  /* Use memrchr to find the last newline — this uses a
+	     word-at-a-time scan which is much faster than the
+	     byte-at-a-time reverse loop for longer buffers.  */
+	  const char *p = memrchr (s, '\n', n);
+	  if (p != NULL)
 	    {
-	      if (*--p == '\n')
-		{
-		  count = p - s + 1;
-		  must_flush = 1;
-		  break;
-		}
+	      count = p - s + 1;
+	      must_flush = 1;
 	    }
 	}
     }
