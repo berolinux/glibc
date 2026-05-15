@@ -541,7 +541,7 @@ case $($LD --version) in
 		    [1.1[4-9]*|1.[2-9][0-9]*|1.1[0-9][0-9]*|[2-9].*|[1-9][0-9]*],
 		    LD=: critic_missing="$critic_missing GNU gold")
     ;;
-  "LLD"*)
+  *"LLD"*)
   # Accept LLD 13.0.0 or higher
     AC_CHECK_PROG_VER(LD, $LD, --version,
 		    [LLD.* \([0-9][0-9]*\.[0-9.]*\)],
@@ -656,6 +656,15 @@ conftest_code="
 #error Not Clang!
 #endif
 "
+
+dnl Check if clang is used to build glibc.
+LIBC_TRY_CC_COMMAND([for clang],
+  [$conftest_code],
+  [-c],
+  libc_cv_cc_clang,
+  [libc_cv_cc_clang=yes], [libc_cv_cc_clang=no],
+)
+LIBC_CONFIG_VAR([have-cc-clang], [$libc_cv_cc_clang])
 
 dnl Check if clang is used to test glibc.
 LIBC_TRY_TEST_CC_COMMAND([for clang],

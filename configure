@@ -5218,7 +5218,7 @@ if test $ac_verc_fail = yes; then
 fi
 
     ;;
-  "LLD"*)
+  *"LLD"*)
   # Accept LLD 13.0.0 or higher
     for ac_prog in $LD
 do
@@ -6018,6 +6018,35 @@ conftest_code="
 #error Not Clang!
 #endif
 "
+
+
+cat > conftest.c <<EOF
+$conftest_code
+EOF
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for clang" >&5
+printf %s "checking for clang... " >&6; }
+if test ${libc_cv_cc_clang+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e)   if { ac_try='${CC-cc} $CFLAGS $CPPFLAGS -c conftest.c -o conftest 1>&5'
+  { { eval echo "\"\$as_me\":${as_lineno-$LINENO}: \"$ac_try\""; } >&5
+  (eval $ac_try) 2>&5
+  ac_status=$?
+  printf "%s\n" "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; }; }
+  then
+    libc_cv_cc_clang=yes
+  else
+    libc_cv_cc_clang=no
+  fi ;;
+esac
+fi
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $libc_cv_cc_clang" >&5
+printf "%s\n" "$libc_cv_cc_clang" >&6; }
+rm -f conftest*
+config_vars="$config_vars
+have-cc-clang = $libc_cv_cc_clang"
 
 
 cat > conftest.c <<EOF
