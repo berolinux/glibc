@@ -19,10 +19,20 @@
 #ifndef _LOONGARCH_MATH_BARRIERS_H
 #define _LOONGARCH_MATH_BARRIERS_H 1
 
-/* Generic code forces values to memory; we don't need to do that.  */
-#define math_opt_barrier(x)					\
-  ({ __typeof (x) __x = (x); __asm ("" : "+frm" (__x)); __x; })
+/* Generic code forces values to memory; we don't need to do that.
+   GCC accepts concatenated single-letter alternatives ("frm") while
+   Clang requires comma-separated alternatives ("f,r,m").  */
+#ifdef __clang__
+# define _BARRIER_CONSTRAINT "f,r,m"
+#else
+# define _BARRIER_CONSTRAINT "frm"
+#endif
+#define math_opt_barrier(x)						\
+  ({ __typeof (x) __x = (x);						\
+     __asm ("" : "+" _BARRIER_CONSTRAINT (__x));			\
+     __x; })
 #define math_force_eval(x)						\
-  ({ __typeof (x) __x = (x); __asm __volatile__ ("" : : "frm" (__x)); })
+  ({ __typeof (x) __x = (x);						\
+     __asm __volatile__ ("" : : _BARRIER_CONSTRAINT (__x)); })
 
 #endif /* math-barriers.h */
