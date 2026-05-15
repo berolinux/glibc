@@ -23,7 +23,10 @@ int
 __fpclassify (double x)
 {
   int cls;
-  asm volatile ("fclass.d \t%0, %1" : "=f" (cls) : "f" (x));
+  double __fclass_tmp;
+  asm volatile ("fclass.d \t%1, %2\n\t"
+		"movfr2gr.s \t%0, %1"
+		: "=r" (cls), "=&f" (__fclass_tmp) : "f" (x));
 
   if (__glibc_likely (!!(cls & _FCLASS_NORM)))
     return FP_NORMAL;

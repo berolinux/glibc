@@ -27,8 +27,13 @@ __ieee754_scalb (double x, double fn)
 {
   int x_cond;
   int fn_cond;
-  asm volatile ("fclass.d \t%0, %1" : "=f" (x_cond) : "f" (x));
-  asm volatile ("fclass.d \t%0, %1" : "=f" (fn_cond) : "f" (fn));
+  double __fclass_tmp;
+  asm volatile ("fclass.d \t%1, %2\n\t"
+		"movfr2gr.s \t%0, %1"
+		: "=r" (x_cond), "=&f" (__fclass_tmp) : "f" (x));
+  asm volatile ("fclass.d \t%1, %2\n\t"
+		"movfr2gr.s \t%0, %1"
+		: "=r" (fn_cond), "=&f" (__fclass_tmp) : "f" (fn));
 
   if (__glibc_unlikely(( x_cond | fn_cond) & _FCLASS_NAN))
       return x * fn;

@@ -22,7 +22,10 @@ static inline RET_TYPE
 IMPL_NAME (float x)
 {
   int x_cond;
-  asm volatile ("fclass.s \t%0, %1" : "=f" (x_cond) : "f" (x));
+  float __fclass_tmp;
+  asm volatile ("fclass.s \t%1, %2\n\t"
+		"movfr2gr.s \t%0, %1"
+		: "=r" (x_cond), "=&f" (__fclass_tmp) : "f" (x));
 
   if (__glibc_unlikely (x_cond & _FCLASS_ZERO))
     return RET_INVALID (RET_LOGB0);

@@ -23,7 +23,10 @@ int
 __isnanf (float x)
 {
   int x_cond;
-  asm volatile ("fclass.s \t%0, %1" : "=f" (x_cond) : "f" (x));
+  float __fclass_tmp;
+  asm volatile ("fclass.s \t%1, %2\n\t"
+		"movfr2gr.s \t%0, %1"
+		: "=r" (x_cond), "=&f" (__fclass_tmp) : "f" (x));
 
   return (x_cond & _FCLASS_NAN) != 0;
 }
