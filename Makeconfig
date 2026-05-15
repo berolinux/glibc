@@ -380,6 +380,12 @@ relro-LDFLAGS = -Wl,-z,relro
 LDFLAGS.so += $(relro-LDFLAGS)
 LDFLAGS-rtld += $(relro-LDFLAGS)
 
+# When LLD is configured as the linker, tell the compiler driver to use
+# it so that linking through $(CC) picks up the right linker.
+ifeq ($(with-lld),yes)
+LDFLAGS += -fuse-ld=lld
+endif
+
 # Linker options to enable and disable DT_RELR.
 ifeq ($(have-dt-relr),yes)
 dt-relr-ldflag = -Wl,-z,pack-relative-relocs
@@ -911,6 +917,18 @@ endif
 +gccwarn-c = -Wstrict-prototypes -Wold-style-definition \
   $(cc-option-wfree-labels) $(cc-option-wmissing-parameter-name)
 
+# Clang warns about aliases to weak symbols always resolving to the
+# underlying strong definition.  This is intentional in glibc's symbol
+# aliasing scheme (libc_hidden_def, weak_alias, etc.), so suppress the
+# warning.
+# On architectures where long double == double, glibc aliases the long
+# double math functions to the double versions.  Clang has built-in
+# declarations that conflict with these aliases, so also suppress
+# -Wincompatible-library-redeclaration.
+ifeq ($(have-cc-clang),yes)
++gccwarn += -Wno-ignored-attributes -Wno-incompatible-library-redeclaration
+endif
+
 # We do not depend on the address of constants in different files to be
 # actually different, so allow the compiler to merge them all.
 +merge-constants = -fmerge-all-constants
@@ -922,6 +940,13 @@ endif
 
 # We have to assume that glibc functions might generate user-visible traps.
 +math-flags += -ftrapping-math
+
+# Clang warns about -frounding-math and -ftrapping-math not being fully
+# supported on some targets.  The flags are still desired for correctness
+# even when the support is partial, so suppress the warning.
+ifeq ($(have-cc-clang),yes)
++math-flags += -Wno-unsupported-floating-point-opt
+endif
 
 # Logically only "libnldbl", "nonlib" and "testsuite" should be using
 # -fno-math-errno. However due to GCC bug #88576, only "libm" and
@@ -1042,6 +1067,12 @@ ifeq ($(enable-gsframe),yes)
 as-sframe = -Wa,--gsframe
 endif
 +cflags += $(as-sframe)
+
+# Clang transforms memcmp(...)==0 into calls to bcmp, which is not always
+# available (e.g. in the dynamic linker).  Disable this transform.
+ifeq ($(have-cc-clang),yes)
++cflags += -fno-builtin-bcmp
+endif
 
 # Each sysdeps directory can contain header files that both will be
 # used to compile and will be installed.  Each can also contain an
