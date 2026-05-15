@@ -20,6 +20,16 @@
 #include <fenv.h>
 #include <float.h>
 #include <arm-features.h>
+#include <libc-diag.h>
+
+/* The VFP floating-point operations below are encoded using the
+   coprocessor p10/p11 instruction syntax (ldc, cdp, mrc) rather than
+   the UAL VFP mnemonics (flds, fdivs, fmrx).  Both encodings produce
+   identical machine code.  Suppress the clang warning about using
+   coprocessor instructions that are reserved for advanced SIMD/VFP
+   on ARMv7.  */
+DIAG_PUSH_NEEDS_COMMENT;
+DIAG_IGNORE_NEEDS_COMMENT_CLANG (18, "-Winline-asm");
 
 
 int
@@ -102,6 +112,8 @@ __feraiseexcept (int excepts)
       return 0;
     }
 }
+
+DIAG_POP_NEEDS_COMMENT;
 libm_hidden_def (__feraiseexcept)
 weak_alias (__feraiseexcept, feraiseexcept)
 libm_hidden_weak (feraiseexcept)
