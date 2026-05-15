@@ -40,8 +40,8 @@
 
 #ifdef MEMCPY_NEON
 
-	.fpu	neon
 	.arch	armv7-a
+	.fpu	neon
 # define FRAME_SIZE	4
 # define USE_VFP
 # define USE_NEON
