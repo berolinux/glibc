@@ -50,14 +50,19 @@
 /* Enforce zero-extension for pointers and array system call arguments.
    For integer types, extend to int64_t (the full register) using a
    regular cast, resulting in zero or sign extension based on the
-   signedness of the original type.  */
+   signedness of the original type.
+   The result is saved to a temporary before the diagnostic pop so that
+   the statement expression has a well-defined non-void type.  Clang
+   treats _Pragma as a void statement, so placing it last would give
+   the statement expression type void rather than int64_t.  */
 # define ARGIFY(X) \
  ({									\
     _Pragma ("GCC diagnostic push");					\
     _Pragma ("GCC diagnostic ignored \"-Wpointer-to-int-cast\"");	\
-    (__builtin_classify_type (X) == 5					\
-     ? (uintptr_t) (X) : (int64_t) (X));				\
+    int64_t __argify_result = (__builtin_classify_type (X) == 5		\
+     ? (int64_t) (uintptr_t) (X) : (int64_t) (X));			\
     _Pragma ("GCC diagnostic pop");					\
+    __argify_result;							\
   })
 #endif	/* __ASSEMBLER__ */
 
