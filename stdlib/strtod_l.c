@@ -73,6 +73,15 @@ extern double ____strtod_l_internal (const char *, char **, int, locale_t);
 #include <rounding-mode.h>
 #include <tininess.h>
 #include <stdbit.h>
+#include <libc-diag.h>
+
+/* On targets where size_t is narrower than uintmax_t, the overflow-
+   checking asserts that bound dig_no, int_no and lead_zero against
+   INTMAX_MAX-derived limits are tautologically true.  Suppress the
+   clang -Wtautological-constant-out-of-range-compare warning because
+   the asserts are still correct and useful on 64-bit targets.  */
+DIAG_PUSH_NEEDS_COMMENT;
+DIAG_IGNORE_NEEDS_COMMENT_CLANG (18, "-Wtautological-constant-out-of-range-compare");
 
 /* The gmp headers need some configuration frobs.  */
 #define HAVE_ALLOCA 1
@@ -1824,3 +1833,5 @@ weak_alias (__strtod_l, strtof32x_l)
 #  endif
 # endif
 #endif
+
+DIAG_POP_NEEDS_COMMENT;
