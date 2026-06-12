@@ -614,6 +614,7 @@ ac_subst_vars='LTLIBOBJS
 LIBOBJS
 RELEASE
 VERSION
+malloc_impl
 mach_interface_list
 DEFINES
 static_nss
@@ -1512,6 +1513,8 @@ Optional Packages:
   --with-gd=DIR           find libgd include dir and library with prefix DIR
   --with-gd-include=DIR   find libgd include files in DIR
   --with-gd-lib=DIR       find libgd library files in DIR
+  --with-malloc=IMPL      select malloc implementation: glibc (default) or
+                          mimalloc
   --with-binutils=PATH    specify location of binutils (as and ld)
   --with-selinux          if building with SELinux support
   --with-headers=PATH     location of system headers to use (for example
@@ -4432,6 +4435,25 @@ if test -n "$libgd_ldflags"; then
 libgd-LDFLAGS = $libgd_ldflags"
 fi
 
+
+# Check whether --with-malloc was given.
+if test ${with_malloc+y}
+then :
+  withval=$with_malloc; malloc_impl=$withval
+else case e in #(
+  e) malloc_impl=glibc ;;
+esac
+fi
+case "$malloc_impl" in
+  glibc)   ;;
+  mimalloc) ;;
+  *)
+    as_fn_error $? "--with-malloc only accepts glibc or mimalloc" "$LINENO" 5
+    ;;
+esac
+
+config_vars="$config_vars
+malloc-impl = $malloc_impl"
 
 # Check whether --with-binutils was given.
 if test ${with_binutils+y}

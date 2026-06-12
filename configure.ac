@@ -155,6 +155,22 @@ if test -n "$libgd_ldflags"; then
 libgd-LDFLAGS = $libgd_ldflags"
 fi
 
+dnl Select the malloc implementation to build into libc.
+AC_ARG_WITH([malloc],
+	    AS_HELP_STRING([--with-malloc=IMPL],
+			   [select malloc implementation: glibc (default) or mimalloc]),
+	    [malloc_impl=$withval],
+	    [malloc_impl=glibc])
+case "$malloc_impl" in
+  glibc)   ;;
+  mimalloc) ;;
+  *)
+    AC_MSG_ERROR([--with-malloc only accepts glibc or mimalloc])
+    ;;
+esac
+AC_SUBST(malloc_impl)
+LIBC_CONFIG_VAR([malloc-impl], [$malloc_impl])
+
 dnl Arguments to specify presence of other packages/features.
 AC_ARG_WITH([binutils],
 	    AS_HELP_STRING([--with-binutils=PATH],

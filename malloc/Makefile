@@ -199,7 +199,16 @@ tests-exclude-mcheck = \
 tests-mcheck = $(filter-out $(tests-exclude-mcheck) $(tests-static), $(tests))
 endif
 
-routines = malloc mcheck mtrace obstack reallocarray \
+# Select the core allocator object.  When --with-malloc=mimalloc is used,
+# malloc-mimalloc.c is compiled instead of malloc.c.  morecore.c is only
+# needed by the default glibc allocator.
+ifeq ($(malloc-impl),mimalloc)
+malloc-routines = malloc-mimalloc
+else
+malloc-routines = malloc
+endif
+
+routines = $(malloc-routines) mcheck mtrace obstack reallocarray \
   scratch_buffer_grow scratch_buffer_grow_preserve \
   scratch_buffer_set_array_size \
   dynarray_at_failure \
@@ -469,6 +478,30 @@ CPPFLAGS-malloc-debug.c += -DUSE_TCACHE=0
 CPPFLAGS-malloc.c += -DUSE_TCACHE=1
 # Uncomment this for test releases.  For public releases it is too expensive.
 #CPPFLAGS-malloc.o += -DMALLOC_DEBUG=1
+
+# When building with mimalloc, point the compiler at mimalloc's headers
+# and source tree.  The -DMI_* flags configure mimalloc for static
+# embedding inside libc.
+ifeq ($(malloc-impl),mimalloc)
+mimalloc-srcdir = /testbed/mimalloc
+CPPFLAGS-malloc-mimalloc.c += \
+  -I$(mimalloc-srcdir)/include \
+  -I$(mimalloc-srcdir)/src \
+  '-DMIMALLOC_STATIC_C="$(mimalloc-srcdir)/src/static.c"' \
+  -DMI_MALLOC_OVERRIDE=0 \
+  -DMI_DEBUG=0 \
+  -Wno-unused-function \
+  -Wno-old-style-definition \
+  -Wno-type-limits \
+  -Wno-missing-prototypes \
+  -Wno-missing-declarations \
+  -Wno-strict-prototypes \
+  -Wno-maybe-uninitialized \
+  -Wno-unused-parameter \
+  -Wno-sign-compare \
+  -Wno-shadow \
+  $(NULL)
+endif
 
 CFLAGS-tst-tcfree3.c += -fno-builtin-malloc -fno-builtin-free
 
