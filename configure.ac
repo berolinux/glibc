@@ -158,14 +158,18 @@ fi
 dnl Select the malloc implementation to build into libc.
 AC_ARG_WITH([malloc],
 	    AS_HELP_STRING([--with-malloc=IMPL],
-			   [select malloc implementation: glibc (default) or mimalloc]),
+			   [select malloc implementation: glibc (default), mimalloc, jemalloc, snmalloc, rpmalloc, or mallocng]),
 	    [malloc_impl=$withval],
 	    [malloc_impl=glibc])
 case "$malloc_impl" in
-  glibc)   ;;
+  glibc)    ;;
   mimalloc) ;;
+  jemalloc) ;;
+  snmalloc) ;;
+  rpmalloc) ;;
+  mallocng) ;;
   *)
-    AC_MSG_ERROR([--with-malloc only accepts glibc or mimalloc])
+    AC_MSG_ERROR([--with-malloc only accepts glibc, mimalloc, jemalloc, snmalloc, rpmalloc, or mallocng])
     ;;
 esac
 AC_SUBST(malloc_impl)

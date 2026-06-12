@@ -666,8 +666,17 @@ link-extra-libs-static = $(link-extra-libs)
 endif
 
 # The static libraries.
-link-libc-static = -Wl,--start-group $(common-objpfx)libc.a $(static-gnulib) -Wl,--end-group
-link-libc-static-tests = -Wl,--start-group $(common-objpfx)libc.a $(static-gnulib-tests) -Wl,--end-group
+link-libc-static = -Wl,--start-group $(common-objpfx)libc.a $(static-gnulib) $(malloc-static-libs) -Wl,--end-group
+link-libc-static-tests = -Wl,--start-group $(common-objpfx)libc.a $(static-gnulib-tests) $(malloc-static-libs) -Wl,--end-group
+
+# Extra static libraries needed by external malloc backends.
+ifeq ($(malloc-impl),jemalloc)
+malloc-static-libs = /testbed/jemalloc/lib/libjemalloc_pic.a
+else ifeq ($(malloc-impl),snmalloc)
+malloc-static-libs = /testbed/snmalloc/build/libsnmallocshim-static.a -lstdc++ -lgcc_eh -lpthread
+else
+malloc-static-libs =
+endif
 
 # How to link against libgcc.  Some libgcc functions, such as those
 # for "long long" arithmetic or software floating point, can always be

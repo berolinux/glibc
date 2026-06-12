@@ -4445,10 +4445,14 @@ else case e in #(
 esac
 fi
 case "$malloc_impl" in
-  glibc)   ;;
+  glibc)    ;;
   mimalloc) ;;
+  jemalloc) ;;
+  snmalloc) ;;
+  rpmalloc) ;;
+  mallocng) ;;
   *)
-    as_fn_error $? "--with-malloc only accepts glibc or mimalloc" "$LINENO" 5
+    as_fn_error $? "--with-malloc only accepts glibc, mimalloc, jemalloc, snmalloc, rpmalloc, or mallocng" "$LINENO" 5
     ;;
 esac
 

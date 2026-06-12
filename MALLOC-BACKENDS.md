@@ -12,6 +12,10 @@ Currently supported values:
 |-------------|------------------------------------------|
 | `glibc`     | (default) Traditional ptmalloc2-based allocator |
 | `mimalloc`  | Microsoft's mimalloc, compiled into libc |
+| `jemalloc`  | Facebook/Meta's jemalloc, linked as static library |
+| `snmalloc`  | Microsoft Research's snmalloc, linked as static library |
+| `rpmalloc`  | Rampant Pixels' rpmalloc, compiled into libc |
+| `mallocng`  | musl libc's mallocng allocator, self-contained in shim |
 
 ## How to Use
 
@@ -40,9 +44,80 @@ provides all of the `__libc_*` entry points that the rest of glibc expects.
 in `malloc/Makefile` (variable `mimalloc-srcdir`; default
 `/testbed/mimalloc`). Adjust this path as needed for your environment.
 
+### Building with jemalloc
+
+```sh
+# First, build jemalloc as a static PIC library:
+cd /path/to/jemalloc
+autoconf
+./configure --with-jemalloc-prefix=je_ --disable-shared --enable-static \
+            --disable-cxx --with-lg-page=12 --disable-initial-exec-tls --without-export
+make -j$(nproc) build_lib_static
+
+# Then build glibc:
+mkdir build-je && cd build-je
+../configure --prefix=/opt/glibc-je --with-malloc=jemalloc --disable-werror
+make -j$(nproc)
+```
+
+**Prerequisites**: jemalloc source tree at the path configured in `malloc/Makefile`
+(`jemalloc-srcdir`; default `/testbed/jemalloc`). The pre-built
+`libjemalloc_pic.a` must exist at `$jemalloc-srcdir/lib/libjemalloc_pic.a`.
+jemalloc is linked into `libc.so` via `--whole-archive` (configured in `Makerules`).
+
+### Building with snmalloc
+
+```sh
+# First, build snmalloc as a static PIC library:
+cd /path/to/snmalloc
+mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release -DSNMALLOC_STATIC_LIBRARY=ON \
+         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DSNMALLOC_HEADER_ONLY_LIBRARY=OFF
+make -j$(nproc)
+
+# Then build glibc:
+mkdir build-sn && cd build-sn
+../configure --prefix=/opt/glibc-sn --with-malloc=snmalloc --disable-werror
+make -j$(nproc)
+```
+
+**Prerequisites**: snmalloc source tree and pre-built
+`libsnmallocshim-static.a` at the paths configured in `Makeconfig`.
+snmalloc requires `libstdc++.so` at runtime (linked into `libc.so`).
+
+### Building with rpmalloc
+
+```sh
+mkdir build-rp && cd build-rp
+../configure --prefix=/opt/glibc-rp --with-malloc=rpmalloc --disable-werror
+make -j$(nproc)
+```
+
+**Prerequisites**: rpmalloc source tree at the path configured in `malloc/Makefile`
+(`rpmalloc-srcdir`; default `/testbed/rpmalloc`). A modified `rpmalloc_core.c`
+(stripping the system malloc override at line 2677) must exist. rpmalloc is
+compiled directly into the shim file via `#include`.
+
+### Building with mallocng
+
+```sh
+mkdir build-ng && cd build-ng
+../configure --prefix=/opt/glibc-ng --with-malloc=mallocng --disable-werror
+make -j$(nproc)
+```
+
+mallocng is fully self-contained in `malloc/malloc-mallocng.c` — it has no
+external source tree dependency. The allocator code from musl 1.2.6 is
+inlined in the shim file.
+
 ---
 
 ## Benchmark Results
+
+See [MALLOC-BENCHMARK-REPORT.md](MALLOC-BENCHMARK-REPORT.md) for a comprehensive
+benchmark comparison of all backends with recommendations for different use cases.
+
+### Original mimalloc vs glibc benchmarks (for reference)
 
 All benchmarks were run on the same machine, same kernel, same compiler
 (`gcc 13`), with both glibc variants built with identical flags (`-O2`,
@@ -125,8 +200,10 @@ varying thread counts. `time_per_iteration` is in ticks (lower is better).
 
 ## How to Plug in Another Malloc Implementation
 
-To add a new backend (e.g., `jemalloc`, `snmalloc`, `tcmalloc`), follow
-these steps.
+To add a new backend, follow these steps. You can use any of the existing
+shim files as a template: `malloc-mimalloc.c` (source-included),
+`malloc-jemalloc.c` (pre-built static lib), or `malloc-mallocng.c`
+(self-contained).
 
 ### 1. Register the name in `configure.ac`
 
@@ -275,26 +352,24 @@ configure --with-malloc=IMPL
   config.make: malloc-impl = IMPL
         │
         ▼
-  malloc/Makefile
-    ┌───────────────────────────────────┐
-    │ ifeq ($(malloc-impl),mimalloc)    │
-    │   malloc-routines = malloc-mimalloc│
-    │ else                              │
-    │   malloc-routines = malloc        │
-    │ endif                             │
-    │                                   │
-    │ routines = $(malloc-routines)     │
-    │            mcheck mtrace obstack  │
-    │            reallocarray ...       │
-    └───────────────────────────────────┘
+  malloc/Makefile                     Makerules / Makeconfig
+    ┌────────────────────────┐      ┌──────────────────────────┐
+    │ Select malloc-routines │      │ For pre-built backends:  │
+    │ based on malloc-impl   │      │ LDLIBS-c.so += ...       │
+    │                        │      │ malloc-static-libs = ... │
+    │ Set CPPFLAGS per impl  │      └──────────────────────────┘
+    └────────────────────────┘
         │
         ▼
-  malloc/malloc-mimalloc.c       malloc/malloc.c
-  (wraps mi_* → __libc_*)       (stock ptmalloc2)
-        │                              │
-        ▼                              ▼
-      libc.so.6                  libc.so.6
-  (mimalloc inside)          (ptmalloc2 inside)
+  malloc-mimalloc.c     Source-included (mimalloc, rpmalloc, mallocng)
+  malloc-jemalloc.c     Thin shim → pre-built static lib
+  malloc-snmalloc.c     Thin shim → pre-built static lib (C++)
+  malloc-rpmalloc.c     Source-included (#include rpmalloc_core.c)
+  malloc-mallocng.c     Self-contained (musl mallocng inlined)
+  malloc.c              Stock ptmalloc2 (default)
+        │
+        ▼
+      libc.so.6 / libc.a
 ```
 
 The key design principle is that **only the core allocator object changes**.
@@ -307,18 +382,29 @@ backend was selected.
 
 ## Limitations and Future Work
 
-- **mallinfo / mallinfo2**: The mimalloc shim returns zeroed structs.
-  A more complete integration could map mimalloc's statistics to these
-  fields.
-- **malloc_info**: The XML output is minimal. Could be extended to emit
-  mimalloc heap/segment data.
+- **mallinfo / mallinfo2**: Non-glibc shims return zeroed structs.
+  A more complete integration could map each allocator's statistics to
+  these fields (jemalloc has `je_malloc_stats_print`, mimalloc has
+  `mi_stats_print`).
+- **malloc_info**: The XML output is minimal for non-glibc backends.
+  Could be extended to emit allocator-specific data.
 - **MALLOC_CHECK_ / libc_malloc_debug.so**: The debug malloc library
   (`libc_malloc_debug.so`) is always built from the original `malloc.c`
   code. It is designed for LD_PRELOAD use and is independent of the
   selected backend.
 - **Tunables**: glibc's `GLIBC_TUNABLES` malloc knobs (e.g.,
   `glibc.malloc.tcache_count`) are specific to ptmalloc2 and have no
-  effect when mimalloc is selected. mimalloc has its own environment
-  variable controls (`MIMALLOC_*`).
-- **mimalloc source path**: Currently hardcoded in `malloc/Makefile`.
-  Could be made a configure option (`--with-mimalloc-src=PATH`).
+  effect when alternative backends are selected. Each allocator has its
+  own environment variable controls (`MIMALLOC_*`, `JE_MALLOC_CONF`, etc.).
+- **Source paths**: Currently hardcoded in `malloc/Makefile` and `Makerules`.
+  Could be made configure options (e.g., `--with-jemalloc-src=PATH`).
+- **snmalloc C++ dependency**: snmalloc requires `libstdc++.so` at runtime,
+  which increases the dependency footprint. Systems without C++ runtime
+  cannot use this backend.
+- **mallocng thread scaling**: mallocng uses a single global lock, making
+  it unsuitable for heavily multi-threaded workloads. It is best suited
+  for embedded or single-threaded environments.
+- **Static linking**: Pre-built backends (jemalloc, snmalloc) are included
+  in static builds via `malloc-static-libs` in `Makeconfig`. The weak
+  stubs in `elf/static-stubs.c` allow libgcc_eh to be linked when needed
+  (required by snmalloc's C++ runtime).

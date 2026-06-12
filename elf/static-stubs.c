@@ -25,15 +25,18 @@
 #include <unwind.h>
 
 /* These programs do not use thread cancellation, so _Unwind_Resume
-   and the personality routine are never actually called.  */
+   and the personality routine are never actually called.
 
-void
+   All stubs are weak so that an external malloc backend (e.g. snmalloc)
+   can bring in the real libgcc_eh.a and override these.  */
+
+void __attribute__ ((weak))
 _Unwind_Resume (struct _Unwind_Exception *exc __attribute__ ((unused)))
 {
   abort ();
 }
 
-_Unwind_Reason_Code
+_Unwind_Reason_Code __attribute__ ((weak))
 __gcc_personality_v0 (int version __attribute__ ((unused)),
 		      _Unwind_Action actions __attribute__ ((unused)),
 		      _Unwind_Exception_Class exception_class
@@ -41,6 +44,24 @@ __gcc_personality_v0 (int version __attribute__ ((unused)),
 		      struct _Unwind_Exception *ue_header
 		      __attribute__ ((unused)),
 		      struct _Unwind_Context *context __attribute__ ((unused)))
+{
+  abort ();
+}
+
+/* Additional stubs needed when an external malloc backend (e.g.
+   jemalloc) references pthread_create, which pulls in nptl/unwind.o
+   and its dependencies on libgcc_eh unwinding functions.  */
+
+_Unwind_Word __attribute__ ((weak))
+_Unwind_GetCFA (struct _Unwind_Context *context __attribute__ ((unused)))
+{
+  abort ();
+}
+
+_Unwind_Reason_Code __attribute__ ((weak))
+_Unwind_ForcedUnwind (struct _Unwind_Exception *exc __attribute__ ((unused)),
+		      _Unwind_Stop_Fn stop __attribute__ ((unused)),
+		      void *stop_argument __attribute__ ((unused)))
 {
   abort ();
 }

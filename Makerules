@@ -604,6 +604,16 @@ build-shlib-objlist = $(build-module-helper-objlist) \
 LDFLAGS-c.so = -nostdlib -nostartfiles
 # But we still want to link libc.so against $(libc.so-gnulib).
 LDLIBS-c.so += $(libc.so-gnulib)
+# When using an external malloc backend, link its static library into libc.so.
+ifeq ($(malloc-impl),jemalloc)
+LDLIBS-c.so += -Wl,--whole-archive /testbed/jemalloc/lib/libjemalloc_pic.a -Wl,--no-whole-archive
+LDFLAGS-c.so += -Wl,--undefined=je_malloc
+# Also make jemalloc available for static linking.
+link-libc-args += /testbed/jemalloc/lib/libjemalloc_pic.a -lpthread
+endif
+ifeq ($(malloc-impl),snmalloc)
+LDLIBS-c.so += -Wl,--whole-archive /testbed/snmalloc/build/libsnmallocshim-static.a -Wl,--no-whole-archive -lstdc++ -lpthread
+endif
 # Give libc.so an entry point and make it directly runnable itself.
 LDFLAGS-c.so += -e __libc_main
 # Pre-link the objects of libc_pic.a for .gnu.glibc-stub.* processing.

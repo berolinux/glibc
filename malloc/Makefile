@@ -199,11 +199,19 @@ tests-exclude-mcheck = \
 tests-mcheck = $(filter-out $(tests-exclude-mcheck) $(tests-static), $(tests))
 endif
 
-# Select the core allocator object.  When --with-malloc=mimalloc is used,
-# malloc-mimalloc.c is compiled instead of malloc.c.  morecore.c is only
+# Select the core allocator object.  When --with-malloc=IMPL is used,
+# malloc-IMPL.c is compiled instead of malloc.c.  morecore.c is only
 # needed by the default glibc allocator.
 ifeq ($(malloc-impl),mimalloc)
 malloc-routines = malloc-mimalloc
+else ifeq ($(malloc-impl),jemalloc)
+malloc-routines = malloc-jemalloc
+else ifeq ($(malloc-impl),snmalloc)
+malloc-routines = malloc-snmalloc
+else ifeq ($(malloc-impl),rpmalloc)
+malloc-routines = malloc-rpmalloc
+else ifeq ($(malloc-impl),mallocng)
+malloc-routines = malloc-mallocng
 else
 malloc-routines = malloc
 endif
@@ -500,6 +508,61 @@ CPPFLAGS-malloc-mimalloc.c += \
   -Wno-unused-parameter \
   -Wno-sign-compare \
   -Wno-shadow \
+  $(NULL)
+endif
+
+# When building with jemalloc, link against the pre-built static PIC
+# library.  jemalloc is compiled with --with-jemalloc-prefix=je_ so
+# all symbols use the je_ prefix.
+ifeq ($(malloc-impl),jemalloc)
+jemalloc-srcdir = /testbed/jemalloc
+CPPFLAGS-malloc-jemalloc.c += \
+  -I$(jemalloc-srcdir)/include \
+  -Wno-missing-prototypes \
+  -Wno-missing-declarations \
+  $(NULL)
+# Linking of libjemalloc_pic.a into libc.so is handled in Makerules.
+endif
+
+# When building with snmalloc, link against the pre-built C++ static
+# library.  snmalloc exports sn_* prefixed C functions.
+ifeq ($(malloc-impl),snmalloc)
+snmalloc-srcdir = /testbed/snmalloc
+CPPFLAGS-malloc-snmalloc.c += \
+  -Wno-missing-prototypes \
+  -Wno-missing-declarations \
+  $(NULL)
+# Linking of libsnmallocshim-static.a into libc.so is handled in Makerules.
+endif
+
+# When building with rpmalloc, include the single-file source directly.
+ifeq ($(malloc-impl),rpmalloc)
+rpmalloc-srcdir = /testbed/rpmalloc
+CPPFLAGS-malloc-rpmalloc.c += \
+  -I$(rpmalloc-srcdir)/rpmalloc \
+  '-DRPMALLOC_SOURCE_C="$(rpmalloc-srcdir)/rpmalloc/rpmalloc_core.c"' \
+  -Wno-unused-function \
+  -Wno-missing-prototypes \
+  -Wno-missing-declarations \
+  -Wno-old-style-definition \
+  -Wno-strict-prototypes \
+  -Wno-unused-parameter \
+  -Wno-sign-compare \
+  $(NULL)
+endif
+
+# When building with mallocng (musl's allocator), the entire
+# implementation is self-contained in malloc-mallocng.c.
+ifeq ($(malloc-impl),mallocng)
+CPPFLAGS-malloc-mallocng.c += \
+  -Wno-unused-function \
+  -Wno-missing-prototypes \
+  -Wno-missing-declarations \
+  -Wno-old-style-definition \
+  -Wno-strict-prototypes \
+  -Wno-sign-compare \
+  -Wno-unused-parameter \
+  -Wno-maybe-uninitialized \
   $(NULL)
 endif
 
