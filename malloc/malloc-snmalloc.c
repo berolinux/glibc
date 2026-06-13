@@ -22,24 +22,25 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include <malloc.h>
 #include <libc-symbols.h>
 #include <shlib-compat.h>
 #include <malloc-internal.h>
 
-/* Declarations for the sn_* prefixed snmalloc API.  */
+/* Declarations for the sn_* prefixed snmalloc API.
+   Only the subset actually used by this shim is declared.
+   Alignment-related functions (aligned_alloc, valloc, pvalloc) are
+   implemented in this shim on top of sn_memalign to match glibc's
+   expected semantics (e.g. rounding non-power-of-2 alignments,
+   overflow checking in pvalloc, C23 aligned_alloc rules).  */
 extern void *sn_malloc (size_t);
-extern void sn_free (void *);
+extern void  sn_free (void *);
 extern void *sn_realloc (void *, size_t);
 extern void *sn_calloc (size_t, size_t);
 extern void *sn_memalign (size_t, size_t);
-extern void *sn_aligned_alloc (size_t, size_t);
 extern int   sn_posix_memalign (void **, size_t, size_t);
-extern void *sn_valloc (size_t);
-extern void *sn_pvalloc (size_t);
 extern size_t sn_malloc_usable_size (const void *);
-extern void sn_free_sized (void *, size_t);
-extern void sn_free_aligned_sized (void *, size_t, size_t);
 
 /* Hidden prototypes.  */
 void *__libc_malloc (size_t);
@@ -86,9 +87,39 @@ __libc_calloc (size_t n, size_t elem_size)
   return sn_calloc (n, elem_size);
 }
 
+/* Round up to the next power of 2.  Undefined for x == 0.  */
+static inline size_t
+next_pow2 (size_t x)
+{
+  /* If already a power of 2, return as-is.  */
+  if ((x & (x - 1)) == 0)
+    return x;
+  /* Fill all bits below the highest set bit, then add 1.  */
+  x |= x >> 1;
+  x |= x >> 2;
+  x |= x >> 4;
+  x |= x >> 8;
+  x |= x >> 16;
+#if __SIZEOF_SIZE_T__ > 4
+  x |= x >> 32;
+#endif
+  return x + 1;
+}
+
 void *
 __libc_memalign (size_t alignment, size_t bytes)
 {
+  /* glibc's memalign rounds non-power-of-2 alignments up.  Reject
+     alignments that would overflow when rounded up.  */
+  if (__glibc_unlikely (alignment != 0 && (alignment & (alignment - 1)) != 0))
+    {
+      if (alignment > SIZE_MAX / 2 + 1)
+        {
+          __set_errno (EINVAL);
+          return NULL;
+        }
+      alignment = next_pow2 (alignment);
+    }
   return sn_memalign (alignment, bytes);
 }
 libc_hidden_def (__libc_memalign)
@@ -96,13 +127,22 @@ libc_hidden_def (__libc_memalign)
 void *
 __libc_valloc (size_t bytes)
 {
-  return sn_valloc (bytes);
+  return sn_memalign (__getpagesize (), bytes);
 }
 
 void *
 __libc_pvalloc (size_t bytes)
 {
-  return sn_pvalloc (bytes);
+  size_t pagesize = __getpagesize ();
+  size_t rounded_bytes;
+  /* Round up with overflow check.  */
+  if (__builtin_add_overflow (bytes, pagesize - 1, &rounded_bytes))
+    {
+      __set_errno (ENOMEM);
+      return NULL;
+    }
+  rounded_bytes &= ~(pagesize - 1);
+  return sn_memalign (pagesize, rounded_bytes);
 }
 
 int
@@ -115,12 +155,15 @@ void *
 weak_function
 aligned_alloc (size_t alignment, size_t bytes)
 {
-  if (alignment && (bytes % alignment != 0))
+  /* C23 only requires alignment to be a supported (power-of-2) value.
+     The old C17 requirement that size be a multiple of alignment was
+     removed in C23.  Check alignment != 0 && is-power-of-2.  */
+  if (!alignment || (alignment & (alignment - 1)))
     {
       __set_errno (EINVAL);
       return NULL;
     }
-  return sn_aligned_alloc (alignment, bytes);
+  return sn_memalign (alignment, bytes);
 }
 
 void
