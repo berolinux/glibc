@@ -68,22 +68,21 @@ jemalloc is linked into `libc.so` via `--whole-archive` (configured in `Makerule
 ### Building with snmalloc
 
 ```sh
-# First, build snmalloc as a static PIC library:
-cd /path/to/snmalloc
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release -DSNMALLOC_STATIC_LIBRARY=ON \
-         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DSNMALLOC_HEADER_ONLY_LIBRARY=OFF
-make -j$(nproc)
-
-# Then build glibc:
 mkdir build-sn && cd build-sn
 ../configure --prefix=/opt/glibc-sn --with-malloc=snmalloc --disable-werror
 make -j$(nproc)
 ```
 
-**Prerequisites**: snmalloc source tree and pre-built
-`libsnmallocshim-static.a` at the paths configured in `Makeconfig`.
-snmalloc requires `libstdc++.so` at runtime (linked into `libc.so`).
+snmalloc is compiled directly into `libc.so` from the in-tree source copy
+at `malloc/snmalloc/`.  **No external build step, no CMake dependency, and
+no `libstdc++` runtime dependency** are required.  snmalloc's own vendored
+STL replacements (`SNMALLOC_USE_SELF_VENDORED_STL`) and direct use of
+glibc's `__cxa_thread_atexit_impl` eliminate the need for a C++ standard
+library at runtime.
+
+The C++ core (`malloc/malloc-snmalloc-impl.cc`) is compiled with
+`-fno-exceptions -fno-rtti -nostdlib` semantics and linked into `libc.so`
+alongside the C shim (`malloc/malloc-snmalloc.c`).
 
 ### Building with rpmalloc
 
@@ -363,7 +362,7 @@ configure --with-malloc=IMPL
         ▼
   malloc-mimalloc.c     Source-included (mimalloc, rpmalloc, mallocng)
   malloc-jemalloc.c     Thin shim → pre-built static lib
-  malloc-snmalloc.c     Thin shim → pre-built static lib (C++)
+  malloc-snmalloc.c     C shim → malloc-snmalloc-impl.cc (C++, in-tree)
   malloc-rpmalloc.c     Source-included (#include rpmalloc_core.c)
   malloc-mallocng.c     Self-contained (musl mallocng inlined)
   malloc.c              Stock ptmalloc2 (default)
@@ -398,9 +397,12 @@ backend was selected.
   own environment variable controls (`MIMALLOC_*`, `JE_MALLOC_CONF`, etc.).
 - **Source paths**: Currently hardcoded in `malloc/Makefile` and `Makerules`.
   Could be made configure options (e.g., `--with-jemalloc-src=PATH`).
-- **snmalloc C++ dependency**: snmalloc requires `libstdc++.so` at runtime,
-  which increases the dependency footprint. Systems without C++ runtime
-  cannot use this backend.
+- **snmalloc C++ compilation**: snmalloc is compiled as C++17 with
+  `-fno-exceptions -fno-rtti` and uses self-vendored STL replacements,
+  so it has no runtime dependency on `libstdc++`.  The C++ compiler
+  (`g++` or `clang++`) is required at build time.  The in-tree source
+  copy at `malloc/snmalloc/` should be updated from upstream when
+  upgrading to a new snmalloc release.
 - **mallocng thread scaling**: mallocng uses a single global lock, making
   it unsuitable for heavily multi-threaded workloads. It is best suited
   for embedded or single-threaded environments.

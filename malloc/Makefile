@@ -207,7 +207,7 @@ malloc-routines = malloc-mimalloc
 else ifeq ($(malloc-impl),jemalloc)
 malloc-routines = malloc-jemalloc
 else ifeq ($(malloc-impl),snmalloc)
-malloc-routines = malloc-snmalloc
+malloc-routines = malloc-snmalloc malloc-snmalloc-impl
 else ifeq ($(malloc-impl),rpmalloc)
 malloc-routines = malloc-rpmalloc
 else ifeq ($(malloc-impl),mallocng)
@@ -524,15 +524,41 @@ CPPFLAGS-malloc-jemalloc.c += \
 # Linking of libjemalloc_pic.a into libc.so is handled in Makerules.
 endif
 
-# When building with snmalloc, link against the pre-built C++ static
-# library.  snmalloc exports sn_* prefixed C functions.
+# When building with snmalloc, compile the C++ allocator core in-tree.
+# snmalloc exports sn_* prefixed C functions via the C shim.
 ifeq ($(malloc-impl),snmalloc)
-snmalloc-srcdir = /testbed/snmalloc
 CPPFLAGS-malloc-snmalloc.c += \
   -Wno-missing-prototypes \
   -Wno-missing-declarations \
   $(NULL)
-# Linking of libsnmallocshim-static.a into libc.so is handled in Makerules.
+# C++ flags for the snmalloc implementation compiled in-tree.
+# snmalloc uses its own STL replacements (no libstdc++ dependency).
+CPPFLAGS-malloc-snmalloc-impl.cc += \
+  -isystem /usr/include \
+  -I$(..)malloc \
+  -DSNMALLOC_USE_SELF_VENDORED_STL \
+  -DSNMALLOC_USE_CXX11_THREAD_ATEXIT_DIRECT \
+  '-DSNMALLOC_STATIC_LIBRARY_PREFIX=sn_' \
+  -DNDEBUG \
+  -DSNMALLOC_PLATFORM_HAS_GETENTROPY \
+  -DSNMALLOC_HAS_LINUX_RANDOM_H \
+  -DSNMALLOC_HAS_LINUX_FUTEX_H \
+  -DSNMALLOC_USE_WAIT_ON_ADDRESS=1 \
+  -DSNMALLOC_NO_REALLOCARRAY \
+  -DSNMALLOC_NO_REALLOCARR \
+  -Wno-missing-declarations \
+  -Wno-unused-function \
+  -Wno-sign-compare \
+  -Wno-unused-parameter \
+  -Wno-conversion \
+  -Wno-sign-conversion \
+  -Wno-old-style-cast \
+  -fno-exceptions -fno-rtti \
+  -std=c++17 \
+  $(NULL)
+ifneq (,$(filter x86_64,$(config-machine) $(host_machine)))
+CPPFLAGS-malloc-snmalloc-impl.cc += -mcx16
+endif
 endif
 
 # When building with rpmalloc, include the single-file source directly.

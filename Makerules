@@ -612,7 +612,11 @@ LDFLAGS-c.so += -Wl,--undefined=je_malloc
 link-libc-args += /testbed/jemalloc/lib/libjemalloc_pic.a -lpthread
 endif
 ifeq ($(malloc-impl),snmalloc)
-LDLIBS-c.so += -Wl,--whole-archive /testbed/snmalloc/build/libsnmallocshim-static.a -Wl,--no-whole-archive -lstdc++ -lpthread
+# snmalloc is now compiled in-tree (malloc/malloc-snmalloc-impl.cc).
+# No external library linking required.  Link libstdc++ only for the
+# C++ runtime support (atexit, etc.) -- actually not needed since we
+# use SNMALLOC_USE_CXX11_THREAD_ATEXIT_DIRECT which calls
+# __cxa_thread_atexit_impl directly (a glibc symbol).
 endif
 # Give libc.so an entry point and make it directly runnable itself.
 LDFLAGS-c.so += -e __libc_main

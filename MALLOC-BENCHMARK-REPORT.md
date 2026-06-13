@@ -16,7 +16,7 @@
 | **glibc (ptmalloc2)** | 2.41-dev | Native (default) | 11,488 KB |
 | **mimalloc** | 2.x | Source-included in shim | 12,014 KB |
 | **jemalloc** | 5.x | Pre-built static lib linked into libc.so | 17,033 KB |
-| **snmalloc** | 0.6.x | Pre-built static lib + libstdc++ | 11,537 KB |
+| **snmalloc** | 0.6.x | In-tree C++ (no libstdc++ needed) | 11,537 KB |
 | **rpmalloc** | 1.x | Source-included in shim | 11,432 KB |
 | **mallocng** (musl) | 1.2.6 | Self-contained source in shim | 11,401 KB |
 | **tcmalloc** (gperftools) | 2.18.1 | LD_PRELOAD (not embedded) | N/A |
@@ -149,12 +149,49 @@ Alternative: tcmalloc via `LD_PRELOAD` for Google-style workloads with very high
 Rationale: A general-purpose distribution must work well across all the scenarios above. mimalloc offers the best overall balance:
 - **No extreme weaknesses** in any benchmark category
 - **Small code footprint** (+526 KB, reasonable for a distro)
-- **No C++ dependency** (unlike snmalloc)
+- **No C++ build requirement** (snmalloc needs g++/clang++ at build time)
 - **Well-tested** in production at Microsoft (Azure, Visual Studio, etc.)
 - **Active development** with regular releases
 - **Permissive license** (MIT) suitable for distribution
 
 The default glibc ptmalloc2 remains a safe fallback if absolute memory efficiency or maximum compatibility is required. For a distribution shipping a non-default allocator, mimalloc represents the lowest-risk, highest-reward choice.
+
+## Appendix: snmalloc memcpy vs glibc memcpy
+
+snmalloc includes its own `memcpy` implementation (`snmalloc::X86_64Arch::copy`)
+that uses SSE 16-byte block copies for medium sizes and cache-line-aligned
+`rep movsb` for large copies.  We benchmarked it against glibc's
+IFUNC-selected memcpy (which uses AVX/SSE for small/medium and ERMS for
+large copies).
+
+### Methodology
+
+Standalone benchmark (`benchtests/bench-memcpy-snmalloc.cc`) compiled with
+`-O2 -std=c++17`.  Each size: 200,000 iterations (20,000 for large sizes)
+after 2,000 warmup iterations.  64-byte aligned source and destination buffers.
+
+### Results
+
+| Size range | glibc (ns/call) | snmalloc (ns/call) | Winner | Margin |
+|---|---|---|---|---|
+| 1-14 B | 2.4-2.8 | 2.5-7.5 | **glibc** | 1.1-2.9x |
+| 15-31 B | 2.4 | 2.1-2.4 | ~tied | within 1.2x |
+| 32-64 B | 1.5-1.6 | 2.7-3.3 | **glibc** | 1.7-2.2x |
+| 80-512 B | 3.2-8.2 | 4.1-15.9 | **glibc** | 1.3-2.1x |
+| 640-2560 B | 8.3-31.9 | 17.1-33.7 | **glibc** | 1.1-2.1x |
+| 2816-4096 B | 35.0-44.9 | 34.0-55.1 | ~tied | within 1.2x |
+| 8K-256K | 80-6487 | 64-5582 | **snmalloc** | 1.02-1.25x |
+| 512K-4M | 18425-336289 | 13117-294322 | **snmalloc** | 1.11-1.40x |
+
+### Conclusion
+
+**glibc's memcpy is faster for the common case** (copies ≤4 KB), which
+dominates real-world workloads.  snmalloc's memcpy wins for large copies
+(≥8 KB) by 10-40%, likely due to its cache-line alignment before `rep movsb`.
+
+**Decision**: glibc's IFUNC-selected memcpy remains the default.  snmalloc's
+memcpy (`sn_memcpy`) is available as an internal symbol but is not wired into
+the public `memcpy` entry point.
 
 ## Summary Table
 

@@ -673,7 +673,8 @@ link-libc-static-tests = -Wl,--start-group $(common-objpfx)libc.a $(static-gnuli
 ifeq ($(malloc-impl),jemalloc)
 malloc-static-libs = /testbed/jemalloc/lib/libjemalloc_pic.a
 else ifeq ($(malloc-impl),snmalloc)
-malloc-static-libs = /testbed/snmalloc/build/libsnmallocshim-static.a -lstdc++ -lgcc_eh -lpthread
+# snmalloc is compiled in-tree; no external static libs needed.
+malloc-static-libs =
 else
 malloc-static-libs =
 endif
